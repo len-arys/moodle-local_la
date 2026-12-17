@@ -40,7 +40,7 @@ if (!$app) {
     redirect(url::library_url(['tab' => 'apps']));
 }
 
-helper::init_page('app', (string) $app->plan);
+helper::init_page('app', (string) $app->plan, $app->shortname);
 
 if (!helper::is_admin()) {
     throw new moodle_exception('nopermissions', 'error');

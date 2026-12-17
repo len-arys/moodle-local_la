@@ -153,7 +153,7 @@ class reports {
             $name = (string) ($record->name ?? '');
             $baseurl = url::report((int) $record->id);
             $plan = (string) $record->plan;
-            $isavailable = helper::has_plan($plan);
+            $isavailable = helper::has_plan($plan, 'report', $record->shortname);
             $lockmessage = get_string('planrequired', 'local_la', helper::get_plan_label($plan));
 
             $items[] = [

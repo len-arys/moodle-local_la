@@ -178,7 +178,7 @@ class calendar {
                    AND d.daystamp <= :weekend
               GROUP BY d.daystamp, h.hour
               ORDER BY h.hour ASC, d.daystamp ASC";
-        $hourrecords = $DB->get_records_sql($sql, $params + [
+        $hourrecords = $DB->get_recordset_sql($sql, $params + [
             'weekstart' => $weekstart,
             'weekend' => $weekend,
         ]);
@@ -197,6 +197,7 @@ class calendar {
             $maxvalue = max($maxvalue, $value);
             $total += $value;
         }
+        $hourrecords->close();
 
         $weekdays = [];
         for ($index = 0; $index < 7; $index++) {
