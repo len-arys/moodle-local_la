@@ -20,6 +20,8 @@ namespace local_la\local;
 
 use advanced_testcase;
 
+defined('MOODLE_INTERNAL') || die();
+
 require_once(__DIR__ . '/../fixtures/license_signer.php');
 
 /**

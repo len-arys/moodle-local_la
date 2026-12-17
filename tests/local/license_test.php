@@ -20,6 +20,8 @@ namespace local_la\local;
 
 use advanced_testcase;
 
+defined('MOODLE_INTERNAL') || die();
+
 require_once(__DIR__ . '/../fixtures/license_signer.php');
 
 /**
@@ -89,6 +91,7 @@ final class license_test extends advanced_testcase {
     public function test_trial_expiry_is_shared_across_sources(): void {
         global $PAGE;
         $PAGE->set_url('/local/la/report.php');
+        // phpcs:ignore moodle.Files.RequireLogin.Missing -- This loads plugin defaults, not Moodle bootstrap.
         $defaults = require(__DIR__ . '/../../config.php');
         $notice = get_string('trialended', 'local_la', s($defaults['contactemail']));
         get_file_storage()->delete_area_files(\context_system::instance()->id, 'local_la', 'licensefile', 0);

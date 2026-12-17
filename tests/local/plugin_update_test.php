@@ -21,6 +21,8 @@ namespace local_la\local;
 use advanced_testcase;
 use local_la\output\preferences\general as preferences_general;
 
+defined('MOODLE_INTERNAL') || die();
+
 require_once(__DIR__ . '/../fixtures/license_signer.php');
 
 /**

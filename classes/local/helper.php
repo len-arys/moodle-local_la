@@ -270,8 +270,10 @@ class helper {
         $info = json_decode((string) get_config('local_la', 'licenseinfo'), true);
         $info = is_array($info) ? $info : [];
         $key = $local ? ($info['license'] ?? '') : trim((string) get_config('local_la', 'license'));
-        if (($info['source'] ?? $source) !== $source || ($info['license'] ?? $key) !== $key ||
-                (!empty($info['site']) && $info['site'] !== rtrim($CFG->wwwroot, '/'))) {
+        if (
+            ($info['source'] ?? $source) !== $source || ($info['license'] ?? $key) !== $key ||
+            (!empty($info['site']) && $info['site'] !== rtrim($CFG->wwwroot, '/'))
+        ) {
             $status = 'inactive';
         }
         $trialends = (int) get_config('local_la', 'licensetrialends');

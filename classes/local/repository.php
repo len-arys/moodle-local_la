@@ -949,8 +949,10 @@ class repository {
         if (!$relation) {
             return;
         }
-        if ($status && ($report = self::get_report($reportid)) &&
-                !helper::has_plan((string) $report->plan, 'report', $report->shortname)) {
+        if (
+            $status && ($report = self::get_report($reportid)) &&
+            !helper::has_plan((string) $report->plan, 'report', $report->shortname)
+        ) {
             throw new \moodle_exception('planrequired', 'local_la', '', helper::get_plan_label((string) $report->plan));
         }
 

@@ -24,8 +24,6 @@
 
 use local_la\local\validator;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Upgrade the plugin from the installed version.
  *

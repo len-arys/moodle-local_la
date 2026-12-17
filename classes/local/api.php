@@ -246,25 +246,33 @@ class api {
         }
         $bytes = base64_decode($payload, true);
         $signature = base64_decode($signature, true);
-        if ($bytes === false || $signature === false || strlen($signature) !== SODIUM_CRYPTO_SIGN_BYTES ||
-                !sodium_crypto_sign_verify_detached($signature, $bytes, base64_decode(self::$publickey, true))) {
+        if (
+            $bytes === false || $signature === false || strlen($signature) !== SODIUM_CRYPTO_SIGN_BYTES ||
+            !sodium_crypto_sign_verify_detached($signature, $bytes, base64_decode(self::$publickey, true))
+        ) {
             return $invalid;
         }
 
         $data = json_decode($bytes, true);
-        if (($data['licenseformat'] ?? null) !== self::LICENSE_FORMAT || ($data['source'] ?? null) !== $source ||
-                !is_string($data['license'] ?? null) || $data['license'] !== trim($data['license']) ||
-                !is_string($data['site'] ?? null) || !is_string($data['status'] ?? null) ||
-                !is_string($data['plan'] ?? null) || trim($data['plan']) === '' || $data['status'] === '') {
+        if (
+            ($data['licenseformat'] ?? null) !== self::LICENSE_FORMAT || ($data['source'] ?? null) !== $source ||
+            !is_string($data['license'] ?? null) || $data['license'] !== trim($data['license']) ||
+            !is_string($data['site'] ?? null) || !is_string($data['status'] ?? null) ||
+            !is_string($data['plan'] ?? null) || trim($data['plan']) === '' || $data['status'] === ''
+        ) {
             return $invalid;
         }
         $plans = $data['plans'] ?? null;
-        if (!is_array($plans) || !array_is_list($plans) || end($plans) !== $data['plan'] ||
-                array_filter($plans, 'is_string') !== $plans) {
+        if (
+            !is_array($plans) || !array_is_list($plans) || end($plans) !== $data['plan'] ||
+            array_filter($plans, 'is_string') !== $plans
+        ) {
             return $invalid;
         }
-        if (!array_key_exists('plan_time', $data) ||
-                ($data['plan_time'] !== null && self::parse_time($data['plan_time']) <= 0)) {
+        if (
+            !array_key_exists('plan_time', $data) ||
+            ($data['plan_time'] !== null && self::parse_time($data['plan_time']) <= 0)
+        ) {
             return $invalid;
         }
         if ($data['license'] === '') {

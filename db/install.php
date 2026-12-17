@@ -22,12 +22,11 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Populate the local license file setting.
  */
 function xmldb_local_la_install(): void {
+    // phpcs:ignore moodle.Files.RequireLogin.Missing -- This loads plugin defaults, not Moodle bootstrap.
     $defaults = require(__DIR__ . '/../config.php');
     set_config('api', $defaults['api'], 'local_la');
     \local_la\local\installer::install_default_license();
