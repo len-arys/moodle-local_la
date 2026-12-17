@@ -129,7 +129,7 @@ class calendar extends external_api {
 
         return [
             'title' => get_string($titlekey, 'local_la'),
-            'html' => $renderer->render_from_template('local_la/modal/calendar', $context),
+            'html' => $renderer->render_drilldown('local_la/modal/calendar', $context),
         ];
     }
 

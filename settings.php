@@ -25,9 +25,6 @@
 defined('MOODLE_INTERNAL') || die();
 
 if ($hassiteconfig) {
-    // phpcs:ignore moodle.Files.RequireLogin.Missing -- This loads plugin defaults, not Moodle bootstrap.
-    $defaults = require(__DIR__ . '/config.php');
-
     $ADMIN->add('reports', new admin_category('local_la_reports', get_string('adminmenusection', 'local_la')));
     $ADMIN->add('local_la_reports', new admin_externalpage(
         'local_la_getstarted',
@@ -51,6 +48,15 @@ if ($hassiteconfig) {
     ));
 
     $settings = new admin_settingpage('local_la', get_string('pluginname', 'local_la'));
+    $ADMIN->add('localplugins', $settings);
+
+    if (!$ADMIN->fulltree) {
+        return;
+    }
+
+    require_once(__DIR__ . '/lib.php');
+    // phpcs:ignore moodle.Files.RequireLogin.Missing -- This loads plugin defaults, not Moodle bootstrap.
+    $defaults = require(__DIR__ . '/config.php');
 
     $billingadminchoices = [];
     foreach (get_admins() as $admin) {
@@ -83,35 +89,29 @@ if ($hassiteconfig) {
         $billingadminchoices
     ));
 
-    $settings->add(new admin_setting_configselect(
+    $source = new admin_setting_configselect(
         'local_la/api',
         get_string('pluginapi', 'local_la'),
-        get_string('pluginapi_desc', 'local_la'),
+        get_string('pluginapi_desc', 'local_la', [
+            'statusurl' => s($defaults['statusurl']),
+            'contactemail' => s($defaults['contactemail']),
+        ]),
         $defaults['api'],
         [
             'api' => get_string('pluginapi_auto', 'local_la'),
-            'manual' => get_string('pluginapi_manual', 'local_la'),
+            'local' => get_string('pluginapi_manual', 'local_la'),
         ]
-    ));
+    );
+    $source->set_updatedcallback('local_la_refresh_local_license');
+    $settings->add($source);
 
-    $settings->add(new admin_setting_configtext(
-        'local_la/apiurl',
-        get_string('licenseapiurl', 'local_la'),
-        get_string('licenseapiurl_desc', 'local_la'),
-        $defaults['apiurl'],
-        PARAM_RAW
+    $settings->add(new admin_setting_configpasswordunmask(
+        'local_la/license',
+        get_string('licensekey', 'local_la'),
+        get_string('licensekey_desc', 'local_la'),
+        ''
     ));
-    $settings->hide_if('local_la/apiurl', 'local_la/api', 'neq', 'api');
-
-    if (\local_la\local\helper::is_billing_admin()) {
-        $settings->add(new admin_setting_configpasswordunmask(
-            'local_la/license',
-            get_string('licensekey', 'local_la'),
-            get_string('licensekey_desc', 'local_la'),
-            ''
-        ));
-        $settings->hide_if('local_la/license', 'local_la/api', 'neq', 'api');
-    }
+    $settings->hide_if('local_la/license', 'local_la/api', 'neq', 'api');
 
     $settings->add(new admin_setting_configtext(
         'local_la/apicurlsettings',
@@ -130,15 +130,17 @@ if ($hassiteconfig) {
     ));
     $settings->hide_if('local_la/debug', 'local_la/api', 'neq', 'api');
 
-    $settings->add(new admin_setting_configstoredfile(
+    $licensefile = new admin_setting_configstoredfile(
         'local_la/licensefile',
         get_string('licensefile', 'local_la'),
-        get_string('licensefile_desc', 'local_la', (new moodle_url($defaults['contacturl']))->out()),
+        get_string('licensefile_desc', 'local_la', s($defaults['contactemail'])),
         'licensefile',
         $defaults['licensefile'],
         ['accepted_types' => ['.json'], 'maxfiles' => 1]
-    ));
-    $settings->hide_if('local_la/licensefile', 'local_la/api', 'neq', 'manual');
+    );
+    $licensefile->set_updatedcallback('local_la_refresh_local_license');
+    $settings->add($licensefile);
+    $settings->hide_if('local_la/licensefile', 'local_la/api', 'neq', 'local');
 
     $settings->add(new admin_setting_heading(
         'local_la/learningtimesettings',
@@ -201,6 +203,4 @@ if ($hassiteconfig) {
         $defaultrestrictedtables,
         \local_la\local\validator::get_table_choices()
     ));
-
-    $ADMIN->add('localplugins', $settings);
 }

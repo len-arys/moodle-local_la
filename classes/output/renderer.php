@@ -32,6 +32,28 @@ use local_la\local\url;
  */
 class renderer extends plugin_renderer_base {
     /**
+     * Render a drilldown modal.
+     *
+     * @param string $template
+     * @param array $context
+     * @return string
+     */
+    public function render_drilldown(string $template, array $context): string {
+        return $this->render_trial_alert() . $this->render_from_template($template, $context);
+    }
+
+    /**
+     * Render the trial reminder for Home and drilldowns.
+     *
+     * @return string
+     */
+    private function render_trial_alert(): string {
+        $license = helper::get_license();
+        return $license['trialended'] ?
+            $this->render_from_template('local_la/components/trial_alert', ['message' => $license['plandescription']]) : '';
+    }
+
+    /**
      * Build shared header template context.
      *
      * @param string $active
@@ -100,7 +122,9 @@ class renderer extends plugin_renderer_base {
      * @return string
      */
     protected function render_home(home $page): string {
-        return $this->render_from_template('local_la/pages/home', $page->export_for_template($this));
+        $context = $page->export_for_template($this);
+        $context['trialalert'] = $this->render_trial_alert();
+        return $this->render_from_template('local_la/pages/home', $context);
     }
 
     /**

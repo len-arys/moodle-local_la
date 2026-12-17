@@ -37,6 +37,7 @@ final class schedule_delivery_test extends advanced_testcase {
         $this->resetAfterTest();
         $this->setAdminUser();
         set_config('licenseplan', 'core', 'local_la');
+        set_config('licenseplans', json_encode(['free', 'core']), 'local_la');
         set_config('licensestatus', 'active', 'local_la');
         set_config('licenseplantime', time() + DAYSECS, 'local_la');
     }

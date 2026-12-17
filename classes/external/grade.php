@@ -88,7 +88,7 @@ class grade extends external_api {
 
         return [
             'title' => get_string('grades'),
-            'html' => $renderer->render_from_template('local_la/modal/grade', [
+            'html' => $renderer->render_drilldown('local_la/modal/grade', [
                 'summary' => [
                     'primary' => fullname($user),
                     'secondary' => format_string((string) $course->fullname),

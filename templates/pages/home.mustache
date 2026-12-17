@@ -75,6 +75,7 @@
 
     Context variables required for this template:
     * header - string: Text for header.
+    * trialalert - string: Rendered trial reminder, if applicable.
     * messages - array|bool: Section data or visibility flag for messages.
     * contextitems - array: List of entries for contextitems.
     * icon - string: Text for icon.
@@ -134,6 +135,7 @@
 
     <main class="la-main-center p-2">
         <section class="px-1 py-4 pb-5 overflow-auto" id="la-home">
+            {{{trialalert}}}
             <div class="w-100 text-center">
                 <div class="mx-auto mb-3 d-flex justify-content-center" id="la-ai-report-waves-wrap">
                     <canvas id="la-ai-report-waves" class="la-ai-report-waves" width="600" height="150" aria-hidden="true"></canvas>

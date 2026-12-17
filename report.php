@@ -52,7 +52,7 @@ if (!audience::has_access((int) $report->id)) {
     );
 }
 
-helper::init_page('report', (string) $report->plan);
+helper::init_page('report', (string) $report->plan, $report->shortname);
 
 if (empty($report->userid)) {
     redirect(

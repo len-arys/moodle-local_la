@@ -31,7 +31,7 @@ class helper {
     public const API_MODE_AUTO = 'api';
 
     /** @var string Local API mode. */
-    public const API_MODE_LOCAL = 'manual';
+    public const API_MODE_LOCAL = 'local';
 
     /** @var string Default plan key. */
     public const DP = 'core';
@@ -140,11 +140,12 @@ class helper {
      *
      * @param string $type Optional page object type.
      * @param string $plan Optional page object plan.
+     * @param string $shortname Optional report or app identifier.
      * @return void
      */
-    public static function init_page(string $type = '', string $plan = ''): void {
+    public static function init_page(string $type = '', string $plan = '', string $shortname = ''): void {
         if (self::has_billing_admin()) {
-            self::require_page_plan($type, $plan);
+            self::require_page_plan($type, $plan, $shortname);
             return;
         }
 
@@ -161,14 +162,15 @@ class helper {
      *
      * @param string $type
      * @param string $plan
+     * @param string $shortname
      * @return void
      */
-    protected static function require_page_plan(string $type, string $plan): void {
+    protected static function require_page_plan(string $type, string $plan, string $shortname): void {
         if ($plan === '' || !in_array($type, ['report', 'app'], true)) {
             return;
         }
 
-        if (self::has_plan($plan)) {
+        if (self::has_plan($plan, $type, $shortname)) {
             return;
         }
 
@@ -239,31 +241,65 @@ class helper {
     }
 
     /**
+     * Check the license trial status.
+     *
+     * @param string $plan
+     * @param string $status
+     * @return bool
+     */
+    public static function is_free_trial(string $plan, string $status): bool {
+        return $plan === 'free' && in_array($status, ['active', 'trialing'], true);
+    }
+
+    /**
      * Get cached license state.
      *
      * @return array
      */
     public static function get_license(): array {
+        global $CFG;
+
+        static $defaults;
+        // phpcs:ignore moodle.Files.RequireLogin.Missing -- This loads plugin defaults, not Moodle bootstrap.
+        $defaults ??= require(__DIR__ . '/../../config.php');
+        $source = self::get_api_mode();
+        $local = $source === self::API_MODE_LOCAL;
         $plan = self::normalize_plan((string) get_config('local_la', 'licenseplan'));
         $status = trim((string) get_config('local_la', 'licensestatus')) ?: 'inactive';
         $plantime = (int) get_config('local_la', 'licenseplantime');
         $info = json_decode((string) get_config('local_la', 'licenseinfo'), true);
         $info = is_array($info) ? $info : [];
+        $key = $local ? ($info['license'] ?? '') : trim((string) get_config('local_la', 'license'));
+        if (($info['source'] ?? $source) !== $source || ($info['license'] ?? $key) !== $key ||
+                (!empty($info['site']) && $info['site'] !== rtrim($CFG->wwwroot, '/'))) {
+            $status = 'inactive';
+        }
+        $trialends = (int) get_config('local_la', 'licensetrialends');
+        $trialended = $trialends > 0 && $trialends <= time() && self::is_free_trial($plan, $status);
+        if ($trialended) {
+            $free = api::free_license();
+            $status = $free ? 'active' : 'inactive';
+            $trialends = 0;
+        }
+        $label = $plan === 'free' && $status === 'trialing' && $trialends ?
+            get_string('plan_freetrial', 'local_la') : self::get_plan_label($plan);
         $plugin = is_array($info['plugin'] ?? null) ? $info['plugin'] : [];
         $pluginversion = trim((string) ($plugin['version'] ?? ''));
         $released = $plugin['released'] ?? null;
 
         return [
-            'apimode' => self::get_api_mode(),
-            'apiurl' => trim((string) get_config('local_la', 'apiurl')),
-            'license' => trim((string) get_config('local_la', 'license')),
+            'apimode' => $source,
+            'apiurl' => trim((string) ($defaults['apiurl'] ?? '')),
+            'license' => $key,
+            'trialended' => $trialended,
             'status' => $status,
             'plan' => $plan,
-            'planlabel' => self::get_plan_label($plan),
+            'planlabel' => $label,
             'plantime' => $plantime,
-            'features' => self::decode_license_features(),
-            'planname' => $plan === 'free' ? get_string('plan_free', 'local_la') : (string) ($info['planname'] ?? ''),
-            'plandescription' => (string) ($info['plandescription'] ?? ''),
+            'features' => $trialended ? ($free['features'] ?? []) : self::decode_license_features(),
+            'planname' => $plan === 'free' ? $label : (string) ($info['planname'] ?? ''),
+            'plandescription' => $trialended ? get_string('trialended', 'local_la', s($defaults['contactemail'])) :
+                (string) ($info['plandescription'] ?? ''),
             'price' => (string) ($info['price'] ?? ''),
             'currency' => (string) ($info['currency'] ?? ''),
             'billingperiod' => (string) ($info['billingperiod'] ?? ''),
@@ -273,8 +309,8 @@ class helper {
             'pluginversion' => ctype_digit($pluginversion) ? $pluginversion : '',
             'pluginreleased' => is_numeric($released) ? (int) $released : (strtotime((string) $released) ?: 0),
             'pluginstatus' => (string) ($plugin['status'] ?? ''),
-            'trialends' => (int) get_config('local_la', 'licensetrialends'),
-            'nextbilldate' => (int) ($info['nextbilldate'] ?? 0),
+            'trialends' => $trialends,
+            'nextbilldate' => $trialended ? 0 : (int) ($info['nextbilldate'] ?? 0),
             'lastcheck' => (int) get_config('local_la', 'licenselastcheck'),
         ];
     }
@@ -283,10 +319,11 @@ class helper {
      * Check whether current license includes the requested plan.
      *
      * @param string $plan
+     * @param string $type Report or app, when checking a specific item.
+     * @param string $shortname
      * @return bool
      */
-    public static function has_plan(string $plan): bool {
-        $plans = self::get_plans();
+    public static function has_plan(string $plan, string $type = '', string $shortname = ''): bool {
         $license = self::get_license();
         if (!self::is_license_active($license)) {
             return false;
@@ -294,11 +331,11 @@ class helper {
 
         $current = $license['plan'];
         $required = strtolower(trim($plan)) ?: self::DP;
-        if (!array_key_exists($required, $plans)) {
-            return false;
+        if ($current === 'free' && $required === 'core' && in_array($type, ['report', 'app'], true)) {
+            return in_array($shortname, array_column(api::free_license()[$type . 's'] ?? [], 'shortname'), true);
         }
-
-        return ($plans[$current]['order'] ?? 0) >= ($plans[$required]['order'] ?? 0);
+        $plans = self::get_plan_keys();
+        return end($plans) === $current && in_array($required, $plans, true);
     }
 
     /**
@@ -317,20 +354,32 @@ class helper {
     }
 
     /**
+     * Get the AI prompt for the current license.
+     *
+     * @return string
+     */
+    public static function get_ai_prompt(): string {
+        return self::is_license_active(self::get_license()) ? trim((string) get_config('local_la', 'aiprompt')) : '';
+    }
+
+    /**
      * Require an active status and unexpired entitlement and lifecycle dates.
      *
      * @param array $license
      * @return bool
      */
-    protected static function is_license_active(array $license): bool {
-        if (!in_array($license['status'], ['active', 'trialing'], true) || (int) $license['plantime'] <= time()) {
+    public static function is_license_active(array $license): bool {
+        if (!in_array($license['status'], ['active', 'trialing'], true)) {
             return false;
         }
-        $end = $license['plan'] === 'free' || $license['status'] === 'trialing' ?
-            (int) $license['trialends'] : (int) $license['nextbilldate'];
-
-        // The plan_time value remains mandatory; older manual licenses may omit the lifecycle date.
-        return $end === 0 || $end > time();
+        if ($license['plan'] === 'free') {
+            return true;
+        }
+        $now = time();
+        if ($license['status'] === 'active') {
+            return $license['plantime'] === 0 || $license['plantime'] > $now;
+        }
+        return $license['plantime'] > $now && (!$license['trialends'] || $license['trialends'] > $now);
     }
 
     /**
@@ -341,7 +390,7 @@ class helper {
      */
     public static function normalize_plan(string $plan): string {
         $plan = strtolower(trim($plan));
-        return array_key_exists($plan, self::get_plans()) ? $plan : self::DP;
+        return in_array($plan, self::get_plan_keys(), true) ? $plan : self::DP;
     }
 
     /**
@@ -351,10 +400,7 @@ class helper {
      * @return string
      */
     public static function get_plan_label(string $plan): string {
-        $plan = strtolower(trim($plan)) ?: self::DP;
-        $plans = self::get_plans();
-
-        return $plans[$plan]['label'] ?? self::get_plan_string($plan);
+        return self::get_plan_string(strtolower(trim($plan)) ?: self::DP);
     }
 
     /**
@@ -363,22 +409,8 @@ class helper {
      * @return string[]
      */
     protected static function get_plan_keys(): array {
-        $configured = json_decode((string) get_config('local_la', 'licenseplans'), true);
-        $plans = is_array($configured) ? $configured : [];
-        $default = self::DP;
-
-        $plans = array_values(array_filter(array_unique(array_map(function ($plan): string {
-            return strtolower(trim((string) $plan));
-        }, $plans))));
-
-        if (!in_array($default, $plans, true)) {
-            array_unshift($plans, $default);
-        }
-        if (!in_array('free', $plans, true)) {
-            array_unshift($plans, 'free');
-        }
-
-        return $plans;
+        $plans = json_decode((string) get_config('local_la', 'licenseplans'), true);
+        return is_array($plans) && $plans ? $plans : ['free', self::DP];
     }
 
     /**

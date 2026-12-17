@@ -55,7 +55,7 @@ class apps {
      */
     protected static function get_item_context(\stdClass $app, bool $canmanage): array {
         $plan = (string) $app->plan;
-        $isavailable = helper::has_plan($plan);
+        $isavailable = helper::has_plan($plan, 'app', $app->shortname);
 
         return [
             'id' => (int) $app->id,

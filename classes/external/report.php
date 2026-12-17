@@ -166,7 +166,7 @@ class report extends external_api {
 
         return [
             'title' => $title,
-            'html' => $renderer->render_from_template('local_la/modal/report_preview', [
+            'html' => $renderer->render_drilldown('local_la/modal/report_preview', [
                 'tablehtml' => $tablehtml === false ? '' : $tablehtml,
                 'hastablehtml' => $tablehtml !== false && $tablehtml !== '',
                 'empty' => get_string('nothingtodisplay'),
