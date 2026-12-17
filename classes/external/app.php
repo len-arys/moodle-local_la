@@ -71,7 +71,7 @@ class app extends external_api {
         if (!$app) {
             throw new \moodle_exception('errorinvalidappconfig', 'local_la');
         }
-        if (!helper::has_plan((string) $app->plan)) {
+        if (!helper::has_plan((string) $app->plan, 'app', $app->shortname)) {
             throw new \moodle_exception('planrequired', 'local_la', '', helper::get_plan_label((string) $app->plan));
         }
 
@@ -137,7 +137,7 @@ class app extends external_api {
         if (!$app) {
             throw new \moodle_exception('errorinvalidappconfig', 'local_la');
         }
-        if (!helper::has_plan((string) $app->plan)) {
+        if (!helper::has_plan((string) $app->plan, 'app', $app->shortname)) {
             throw new \moodle_exception('planrequired', 'local_la', '', helper::get_plan_label((string) $app->plan));
         }
 
@@ -212,7 +212,7 @@ class app extends external_api {
         if (!$app) {
             throw new \moodle_exception('errorinvalidappconfig', 'local_la');
         }
-        if (!helper::has_plan((string) $app->plan)) {
+        if (!helper::has_plan((string) $app->plan, 'app', $app->shortname)) {
             throw new \moodle_exception('planrequired', 'local_la', '', helper::get_plan_label((string) $app->plan));
         }
 

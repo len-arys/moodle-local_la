@@ -23,7 +23,7 @@ The plugin provides a report and app library, controlled report audiences, sched
 ## Requirements
 
 - This `MOODLE_402_STABLE` branch is for Moodle 4.2.11 or later in the Moodle 4.2 release line.
-- A PHP version supported by the installed Moodle release.
+- A PHP version supported by the installed Moodle release, with the Sodium extension enabled.
 - Moodle cron configured and running for scheduled report delivery.
 - No additional Moodle plugins are required.
 
@@ -52,7 +52,7 @@ Moodle Marketplace installations should use the plugin release explicitly marked
 
 ### From a ZIP package
 
-To try the plugin before purchasing, select **Free** in Moodle Marketplace and download the plugin. Marketplace provides the free download; the Lenarys API activates the trial after installation.
+Select **Free** in Moodle Marketplace to download the plugin. New installations activate the included Free license locally.
 
 1. Confirm that the package supports the site's Moodle version using the compatibility table above.
 2. In Moodle, go to **Site administration > Plugins > Install plugins**.
@@ -76,14 +76,14 @@ To try the plugin before purchasing, select **Free** in Moodle Marketplace and d
 Go to **Site administration > Plugins > Local plugins > Lenarys Analytics** and:
 
 1. Select the administrator responsible for billing and Lenarys Marketplace access.
-2. Choose a license mode:
-   - **API** connects to the configured Lenarys API service.
-   - **Manual** reads a license JSON file supplied by the service provider.
+2. Choose a **License source**.
+   - **Local** is the default and uses the included `default-license.json` for the permanent Free plan. To use a different license, replace the file and save changes.
+   - **API** checks your license online with Lenarys.
 3. Enable learning-time tracking only if it is appropriate for the site's privacy policy.
 4. Review report audiences and the users who hold management access.
 5. Confirm that Moodle cron and outbound email are working before enabling scheduled deliveries.
 
-For the Free download, the Billing Admin then opens the plugin's **Preferences > General** page. With API mode configured, this page syncs with the Lenarys API and saves the generated `free` license and its 30-day trial state. No purchase or emailed license is needed to start this trial.
+To register Free online, select **API**, leave the license key empty, save changes, and open **Preferences > General**. Switching sources keeps the original trial deadline.
 
 ## Capabilities and access
 
@@ -95,21 +95,25 @@ Scheduled reports are sent only to eligible, email-enabled audience members. An 
 
 ## Licensing and external services
 
-**Free** is the Moodle Marketplace option for downloading and installing the plugin before purchasing. It is not a Marketplace-managed trial of Core. After installation, opening **Preferences > General** syncs with the Lenarys API: the plugin sends an empty license with the Moodle site URL, and the API creates or reuses the site's `free` license. A new `free` license provides a 30-day trial, displayed in Moodle as **Free Trial**. The plugin saves the generated key and the trial end returned by the API; downloading the ZIP does not start the trial.
+**Free** includes nine basic reports and the LMS Overview app with no expiration. After the 30-day trial, Calendar and Drilldown remain available and show a license reminder each time you open them. The trial starts on first activation and respects any earlier end date supplied by the license. API and Local share the same deadline. Switching sources or replacing the file cannot restart the trial.
 
-When the trial expires, licensed access ends and the user must purchase a paid plan to continue. Reopening Preferences or syncing again does not restart an expired trial.
+After the trial, the plugin uses the included reports and app automatically. Your selected source and API key stay in place.
 
-Core, Pro (Edu), and Max (ORG) are paid plans purchased and managed through [Moodle Marketplace](https://marketplace.moodle.com/plugins/4002). Users can purchase before installing or after trying Free. Stripe notifies the Lenarys API of the purchase; the API creates the paid license and emails it to the buyer email address.
+Moodle requires a signed `ed25519-v2` license for API checks and Local files, including `default-license.json`. Custom licenses are tied to the Moodle site URL. Request a new file before upgrading if your custom license uses an older format. The upgrade keeps custom uploads, updates the original Free file and clears old license data. For API access, open **Preferences > General** to refresh the license.
 
-In API mode, the Billing Admin enters or replaces the emailed 64-character paid license in the plugin's Moodle settings and selects **Save changes**. Saving only stores the key. Opening **Preferences > General** in the plugin then checks it with the Moodle site URL and caches the returned state. The API handles binding the paid license and replacing an eligible Free Trial.
+Core and Pro are paid plans purchased and managed through [Moodle Marketplace](https://marketplace.moodle.com/plugins/4002). Users can purchase before installing or after trying Free. Stripe notifies the Lenarys API of the purchase. The API creates the paid license and emails it to the buyer.
+
+With **License source** set to **API**, anyone with `moodle/site:config` can enter or replace the 64-character license key and select **Save changes**. Changing the key stops access under the previous key. The Billing Admin can then open **Preferences > General** to verify the new key. The API binds the paid license to the site and replaces an eligible Free Trial.
 
 **Preferences > Billing** provides Marketplace and support links only. It does not save licenses or call the API.
 
-Opening **Preferences > General** checks the saved license with the site's Moodle URL and caches the returned plan, status, dates, features, and plugin information. An HTTP **401** means the license is invalid or a paid key is required; an HTTP **409** means it is already bound to another site. Failed checks retain the saved key for retry and clear cached entitlements. Reopening General retries the check.
+HTTP **401** means the license is invalid or a paid key is required. HTTP **409** means the license is already bound to another site. Failed checks retain the saved key for retry and clear cached access. Reopen **Preferences > General** to retry.
 
-Access requires an active or trialing status and a future `plan_time`, and also respects the returned trial end or next payment date. Paid plans without a usable plan time remain unavailable until the API receives the billing-period end. The plugin does not provide Checkout or Customer Portal actions or use the website's pricing-feed endpoint. Update availability comes from the nested `plugin` object and requires a newer published version.
+The next payment date is for display only. An active paid license remains usable until its access cutoff, if supplied. An offline file cannot reflect a later cancellation until it is replaced.
 
-In API mode, the plugin communicates with the API endpoint configured by the site administrator. These requests can include:
+The plugin does not provide Checkout or Customer Portal actions or use the website's pricing-feed endpoint. Update availability comes from the nested `plugin` object and requires a newer published version.
+
+With **License source** set to **API**, the plugin sends license and Marketplace requests to the address set by `apiurl` in `local/la/config.php`. These requests can include:
 
 - the license key;
 - the Moodle site URL;

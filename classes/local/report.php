@@ -91,6 +91,10 @@ class report {
         $filtercontext = self::get_filter_sql($params, $filters);
         $sql = self::build_sql((string) $report->sqlcode, $params, $dependencies, $filters, $filtercontext['sql']);
 
+        if (!validator::passes($sql)) {
+            throw new \moodle_exception('errorinvalidreportconfig', 'local_la');
+        }
+
         $columns = self::get_columns($params, $filters);
 
         if (empty($columns)) {
@@ -635,7 +639,7 @@ class report {
      * @param array $config
      * @return string
      */
-    protected static function get_column_expression(string $key, array $config): string {
+    public static function get_column_expression(string $key, array $config): string {
         $sql = $config['sql'] ?? [];
         $table = trim((string) ($sql['table'] ?? ''));
         $column = trim((string) ($sql['column'] ?? ''));
@@ -674,6 +678,9 @@ class report {
         $cases = [];
 
         foreach ($modules as $module) {
+            if (!validator::validate_table($module->name)) {
+                continue;
+            }
             $cases[] = "WHEN m.name = '{$module->name}' THEN (SELECT name FROM {" . $module->name . "} WHERE id = cm.instance)";
         }
 

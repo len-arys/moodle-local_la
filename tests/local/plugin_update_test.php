@@ -21,6 +21,10 @@ namespace local_la\local;
 use advanced_testcase;
 use local_la\output\preferences\general as preferences_general;
 
+defined('MOODLE_INTERNAL') || die();
+
+require_once(__DIR__ . '/../fixtures/license_signer.php');
+
 /**
  * Tests for plugin update metadata.
  *
@@ -31,6 +35,8 @@ use local_la\output\preferences\general as preferences_general;
  * @covers     \local_la\output\preferences\general
  */
 final class plugin_update_test extends advanced_testcase {
+    use license_signer;
+
     /**
      * Reset configuration before each test.
      */
@@ -53,12 +59,12 @@ final class plugin_update_test extends advanced_testcase {
         ];
 
         foreach ($cases as $case) {
-            $license = api::apply_license_payload($this->get_payload([
+            $license = api::apply_license_payload($this->sign($this->get_payload([
                 'version' => $case['version'],
                 'updates' => ['Bug fixes'],
                 'released' => '2026-08-04T15:00:00.000000Z',
                 'status' => $case['status'],
-            ]));
+            ])));
 
             $this->assertSame($case['expected'], $license['hasupdate']);
             $this->assertSame(['Bug fixes'], $license['updates']);
@@ -77,7 +83,7 @@ final class plugin_update_test extends advanced_testcase {
         ]);
         $payload['updates'] = ['Obsolete notes'];
         $payload['has_update'] = false;
-        api::apply_license_payload($payload);
+        api::apply_license_payload($this->sign($payload));
         $this->assertTrue(helper::get_license()['hasupdate']);
         $this->assertSame(['Nested notes'], helper::get_license()['updates']);
 
@@ -86,7 +92,7 @@ final class plugin_update_test extends advanced_testcase {
 
         unset($payload['plugin']);
         $payload['has_update'] = true;
-        api::apply_license_payload($payload);
+        api::apply_license_payload($this->sign($payload));
         $this->assertFalse(helper::get_license()['hasupdate']);
         $this->assertSame([], helper::get_license()['updates']);
     }
@@ -110,7 +116,7 @@ final class plugin_update_test extends advanced_testcase {
             'itemid' => 0,
             'filepath' => '/',
             'filename' => 'license.json',
-        ], json_encode($payload));
+        ], json_encode($this->sign($payload)));
 
         $license = preferences_general::get_context()['license'];
         $expecteddate = userdate(strtotime($released), get_string('strftimedate', 'langconfig'));
@@ -145,7 +151,7 @@ final class plugin_update_test extends advanced_testcase {
             'itemid' => 0,
             'filepath' => '/',
             'filename' => 'license.json',
-        ], json_encode($payload));
+        ], json_encode($this->sign($payload)));
 
         $license = preferences_general::get_context()['license'];
 
@@ -162,7 +168,10 @@ final class plugin_update_test extends advanced_testcase {
      */
     private function get_payload(array $plugin): array {
         return [
+            'licenseformat' => 'ed25519-v2',
+            'plans' => ['free', helper::DP],
             'license' => 'test-license',
+            'plan_time' => time() + DAYSECS,
             'status' => 'active',
             'plan' => helper::DP,
             'plugin' => $plugin,

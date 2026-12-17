@@ -41,6 +41,7 @@ class general {
         $hasaiproviders = helper::supports_ai_providers();
         $license = helper::is_api_mode() ? api::check_license() : api::get_local_license();
         $hasplan = !empty($license['planname']);
+        $activefree = $license['plan'] === 'free' && $license['status'] === 'active';
         $statusstring = 'licensestatus_' . preg_replace('/[^a-z0-9_]/', '', (string) $license['status']);
         $updates = array_values(array_filter(array_map('strval', $license['updates'] ?? [])));
         $hasupdate = !empty($license['hasupdate']);
@@ -68,7 +69,7 @@ class general {
 
         $plandetails[] = [
             'label' => get_string('aireportgeneration', 'local_la'),
-            'value' => trim((string) get_config('local_la', 'aiprompt')) !== '' ?
+            'value' => helper::get_ai_prompt() !== '' ?
                 get_string('statuson', 'local_la') :
                 get_string('statusoff', 'local_la'),
         ];
@@ -140,7 +141,8 @@ class general {
                 'error' => s($license['error'] ?? ''),
                 'haserror' => !empty($license['error']),
                 'planname' => s($license['planname']),
-                'plandescription' => s($license['plandescription']),
+                'planalertclass' => $license['trialended'] ? 'alert-danger' : 'alert-info',
+                'plandescriptionhtml' => $license['trialended'] ? $license['plandescription'] : s($license['plandescription']),
                 'planstatus' => s(get_string_manager()->string_exists($statusstring, 'local_la') ?
                     get_string($statusstring, 'local_la') :
                     $license['status']),
@@ -151,15 +153,14 @@ class general {
                     'cancelled' => 'text-bg-dark',
                 ][$license['status']] ?? 'text-bg-secondary'),
                 'planiconurl' => plan::get_icon_url((string) $license['plan']),
-                'planrighttop' => s($price ?: $license['planlabel']),
-                'planrightsuffix' => s($pricesuffix),
+                'planrighttop' => $activefree ? '' : s($price ?: $license['planlabel']),
+                'planrightsuffix' => $activefree ? '' : s($pricesuffix),
                 'planrightbottom' => s(plan::get_right_bottom($license, $trialdays)),
                 'plandetails' => $plandetails,
                 'hasplandetails' => $hasplan,
                 'apimode' => s($license['apimode'] === helper::API_MODE_LOCAL ?
                     get_string('pluginapi_manual', 'local_la') :
                     get_string('pluginapi_auto', 'local_la')),
-                'apiurl' => s($license['apiurl'] ?: get_string('notset', 'local_la')),
                 'key' => s($license['license'] ?: get_string('notset', 'local_la')),
                 'status' => s($license['status']),
                 'plan' => s($license['planlabel']),

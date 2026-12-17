@@ -282,7 +282,7 @@ class ai extends external_api {
      * @return string
      */
     protected static function build_prompt(string $request, array $context = []): string {
-        $prompt = trim((string) get_config('local_la', 'aiprompt'));
+        $prompt = helper::get_ai_prompt();
         if ($prompt === '') {
             throw new \moodle_exception('errorailicensepromptmissing', 'local_la');
         }
