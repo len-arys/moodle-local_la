@@ -138,6 +138,7 @@ if ($hassiteconfig) {
         $defaults['licensefile'],
         ['accepted_types' => ['.json'], 'maxfiles' => 1]
     );
+    $licensefile->defaultsetting = null;
     $licensefile->set_updatedcallback('local_la_refresh_local_license');
     $settings->add($licensefile);
     $settings->hide_if('local_la/licensefile', 'local_la/api', 'neq', 'local');
