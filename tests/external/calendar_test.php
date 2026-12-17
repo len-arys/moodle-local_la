@@ -166,6 +166,26 @@ final class calendar_test extends advanced_testcase {
     }
 
     /**
+     * Two active hours on one day must both contribute to the weekly total.
+     */
+    public function test_week_retains_each_hour(): void {
+        global $DB;
+
+        $this->setAdminUser();
+        $pageid = $DB->insert_record('local_la_time_page', ['name' => 'course', 'instanceid' => SITEID, 'courseid' => SITEID]);
+        $totalid = $DB->insert_record('local_la_time_total', ['userid' => get_admin()->id, 'pageid' => $pageid]);
+        $dayid = $DB->insert_record('local_la_time_day', ['totalid' => $totalid, 'daystamp' => make_timestamp(2026, 4, 15)]);
+        foreach ([9 => 2, 15 => 3] as $hour => $visits) {
+            $DB->insert_record('local_la_time_hour', ['dayid' => $dayid, 'hour' => $hour, 'visits' => $visits]);
+        }
+
+        $week = \local_la\local\calendar::get_modal_context('visits', 'all', 0, 0, 0, 'week', 2026, 4, 15);
+        $this->assertSame(5, $week['total']);
+        $this->assertTrue($week['hours'][9]['cells'][2]['hasactivity']);
+        $this->assertTrue($week['hours'][15]['cells'][2]['hasactivity']);
+    }
+
+    /**
      * Create a user with management access.
      *
      * @return \stdClass

@@ -20,6 +20,10 @@ namespace local_la\local;
 
 use advanced_testcase;
 
+defined('MOODLE_INTERNAL') || die();
+
+require_once(__DIR__ . '/../fixtures/license_signer.php');
+
 /**
  * Tests for report SQL compatibility helpers.
  *
@@ -31,6 +35,8 @@ use advanced_testcase;
  * @covers     \local_la\external\agent
  */
 final class report_compatibility_test extends advanced_testcase {
+    use license_signer;
+
     /**
      * Prepare isolated runtime state.
      */
@@ -55,6 +61,45 @@ final class report_compatibility_test extends advanced_testcase {
     }
 
     /**
+     * Lesson attempts passes the default table restrictions.
+     */
+    public function test_lesson_attempts_default_tables(): void {
+        $restricted = validator::get_default_restricted_tables();
+        foreach (['lesson', 'lesson_attempts', 'lesson_grades', 'lesson_timer'] as $table) {
+            $this->assertNotContains($table, $restricted);
+        }
+        $this->assertContains('mnet_sso_access_control', $restricted);
+    }
+
+    /**
+     * Optional columns and previously saved report settings follow the same SQL policy.
+     */
+    public function test_column_sql_validation(): void {
+        $params = ['columns' => [
+            'id' => ['enabled' => true, 'sql' => ['column' => 'u.id']],
+            'optional' => ['enabled' => false, 'sql' => ['column' => 'u.id']],
+        ]];
+        $definition = [
+            'name' => 'Example', 'shortname' => 'example', 'plan' => 'core',
+            'sql' => ['name' => 'example_sql', 'code' => 'SELECT SQL_COLUMNS FROM {user} u SQL_JOIN WHERE u.id > 0 SQL_WHERE'],
+            'report_params' => $params,
+        ];
+        installer::validate_definition($definition);
+
+        $definition['report_params']['columns']['optional']['include'] = ['secret'];
+        try {
+            installer::validate_definition($definition);
+            $this->fail('An unchecked optional column was accepted');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('errorsqlvalidationfailed', $e->errorcode);
+        }
+
+        $params['columns']['id']['sql']['column'] = 'secret';
+        $this->expectException(\moodle_exception::class);
+        report::get_context((object) ['params' => $params, 'sqlcode' => $definition['sql']['code']]);
+    }
+
+    /**
      * Welcome setup skips blocked main queries and dependencies while retaining compatible reports.
      */
     public function test_welcome_reports_skip_restricted_and_missing_tables(): void {
@@ -63,7 +108,6 @@ final class report_compatibility_test extends advanced_testcase {
         $this->setAdminUser();
         set_config('billingadmins', $USER->id, 'local_la');
         set_config('api', helper::API_MODE_AUTO, 'local_la');
-        set_config('apiurl', 'https://api.example.com', 'local_la');
         set_config('license', str_repeat('a', 64), 'local_la');
         set_config('restrictedtables', 'sessions', 'local_la');
         require_once($CFG->libdir . '/filelib.php');
@@ -86,6 +130,14 @@ final class report_compatibility_test extends advanced_testcase {
             ];
         }
         \curl::mock_response(json_encode(['reports' => $reports]));
+        \curl::mock_response(json_encode($this->sign([
+            'licenseformat' => 'ed25519-v2',
+            'plans' => ['free', 'core'],
+            'license' => str_repeat('a', 64),
+            'plan' => 'core',
+            'status' => 'active',
+            'plan_time' => time() + DAYSECS,
+        ])));
 
         $result = \local_la\external\agent::get_reports();
 

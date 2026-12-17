@@ -24,27 +24,19 @@ namespace local_la\local;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class api {
+    /** @var string Requested license format. */
+    private const LICENSE_FORMAT = 'ed25519-v2';
+
+    /** @var string Base64-encoded Ed25519 public key. */
+    private static string $publickey = 'KyoCcOoS/x2DsCDFiWWZdcgI6MKLXsumVgPir31CG2k=';
+
     /**
      * Get marketplace report list from the active source.
      *
      * @return array
      */
     public static function get_marketplace_reports(): array {
-        if (!helper::is_api_mode()) {
-            return self::get_local_reports();
-        }
-
-        $state = self::get_api_state();
-
-        if ($state['apiurl'] === '' || $state['license'] === '') {
-            return [];
-        }
-
-        $response = self::post_json(rtrim($state['apiurl'], '/') . '/api/get_reports', [
-            'license' => $state['license'],
-        ]);
-
-        return self::normalise_definitions($response['reports'] ?? $response);
+        return self::get_catalogue('report');
     }
 
     /**
@@ -54,29 +46,7 @@ class api {
      * @return array
      */
     public static function get_report_definition(string $shortname): array {
-        $shortname = trim($shortname);
-
-        if ($shortname === '') {
-            return [];
-        }
-
-        if (!helper::is_api_mode()) {
-            return self::find_report_definition($shortname, self::get_local_reports());
-        }
-
-        $state = self::get_api_state();
-
-        if ($state['apiurl'] === '' || $state['license'] === '') {
-            return [];
-        }
-
-        $response = self::post_json(rtrim($state['apiurl'], '/') . '/api/get_report', [
-            'license' => $state['license'],
-            'report' => $shortname,
-        ]);
-        $definition = is_array($response['report'] ?? null) ? $response['report'] : $response;
-
-        return !empty($definition['shortname']) ? $definition : [];
+        return self::get_catalogue('report', trim($shortname));
     }
 
     /**
@@ -85,21 +55,7 @@ class api {
      * @return array
      */
     public static function get_marketplace_apps(): array {
-        if (!helper::is_api_mode()) {
-            return self::get_local_apps();
-        }
-
-        $state = self::get_api_state();
-
-        if ($state['apiurl'] === '' || $state['license'] === '') {
-            return [];
-        }
-
-        $response = self::post_json(rtrim($state['apiurl'], '/') . '/api/get_apps', [
-            'license' => $state['license'],
-        ]);
-
-        return self::normalise_definitions($response['apps'] ?? $response);
+        return self::get_catalogue('app');
     }
 
     /**
@@ -109,29 +65,7 @@ class api {
      * @return array
      */
     public static function get_app_definition(string $shortname): array {
-        $shortname = trim($shortname);
-
-        if ($shortname === '') {
-            return [];
-        }
-
-        if (!helper::is_api_mode()) {
-            return self::find_definition($shortname, self::get_local_apps());
-        }
-
-        $state = self::get_api_state();
-
-        if ($state['apiurl'] === '' || $state['license'] === '') {
-            return [];
-        }
-
-        $response = self::post_json(rtrim($state['apiurl'], '/') . '/api/get_app', [
-            'license' => $state['license'],
-            'app' => $shortname,
-        ]);
-        $definition = is_array($response['app'] ?? null) ? $response['app'] : $response;
-
-        return !empty($definition['shortname']) ? $definition : [];
+        return self::get_catalogue('app', trim($shortname));
     }
 
     /**
@@ -141,22 +75,7 @@ class api {
      * @return void
      */
     public static function report_installed(string $shortname): void {
-        global $CFG;
-
-        if (!helper::is_api_mode() || $shortname === '') {
-            return;
-        }
-
-        $state = self::get_api_state();
-        if ($state['apiurl'] === '' || $state['license'] === '') {
-            return;
-        }
-
-        self::post_json(rtrim($state['apiurl'], '/') . '/api/report/installed', [
-            'license' => $state['license'],
-            'url' => $CFG->wwwroot,
-            'report' => $shortname,
-        ]);
+        self::notify_installed('report', $shortname);
     }
 
     /**
@@ -166,21 +85,31 @@ class api {
      * @return void
      */
     public static function app_installed(string $shortname): void {
+        self::notify_installed('app', $shortname);
+    }
+
+    /**
+     * Report a marketplace installation.
+     *
+     * @param string $type
+     * @param string $shortname
+     */
+    private static function notify_installed(string $type, string $shortname): void {
         global $CFG;
 
         if (!helper::is_api_mode() || $shortname === '') {
             return;
         }
 
-        $state = self::get_api_state();
-        if ($state['apiurl'] === '' || $state['license'] === '') {
+        $state = helper::get_license();
+        if ($state['trialended'] || !helper::is_license_active($state) || $state['apiurl'] === '' || $state['license'] === '') {
             return;
         }
 
-        self::post_json(rtrim($state['apiurl'], '/') . '/api/app/installed', [
+        self::post_json(rtrim($state['apiurl'], '/') . '/api/' . $type . '/installed', [
             'license' => $state['license'],
             'url' => $CFG->wwwroot,
-            'app' => $shortname,
+            $type => $shortname,
         ]);
     }
 
@@ -202,6 +131,7 @@ class api {
         }
 
         $response = self::post_json(rtrim($state['apiurl'], '/') . '/api/license/check', [
+            'licenseformat' => self::LICENSE_FORMAT,
             'license' => $state['license'],
             'url' => $CFG->wwwroot,
             'moodleversion' => $CFG->release ?? '',
@@ -217,78 +147,206 @@ class api {
      * @return array
      */
     public static function get_local_license(): array {
+        if (helper::is_api_mode()) {
+            return helper::get_license();
+        }
+        return self::apply_license_payload(self::read_license_file('licensefile'));
+    }
+
+    /**
+     * Read a license from Moodle file storage.
+     *
+     * @param string $area
+     * @return array
+     */
+    protected static function read_license_file(string $area): array {
         $context = \context_system::instance();
-        $files = get_file_storage()->get_area_files($context->id, 'local_la', 'licensefile', 0, 'id DESC', false);
+        $files = get_file_storage()->get_area_files($context->id, 'local_la', $area, 0, 'id DESC', false);
 
         if (empty($files)) {
-            return self::clear_license(get_string('licensefilenotfound', 'local_la'));
+            return ['error' => get_string('licensefilenotfound', 'local_la')];
         }
 
-        $file = reset($files);
-        $payload = json_decode($file->get_content(), true);
-        if (!is_array($payload)) {
-            return self::clear_license(get_string('licensefileinvalid', 'local_la'));
+        $payload = json_decode(reset($files)->get_content(), true);
+        if (!is_array($payload) || isset($payload['error'])) {
+            return ['error' => get_string('licensefileinvalid', 'local_la')];
         }
 
-        return self::apply_license_payload($payload);
+        return $payload;
     }
 
     /**
-     * Get full reports from local license JSON.
+     * Get catalogue entries from the selected source.
+     *
+     * @param string $type Report or app.
+     * @param string|null $shortname Null requests the list.
+     * @return array
+     */
+    protected static function get_catalogue(string $type, ?string $shortname = null): array {
+        if ($shortname === '') {
+            return [];
+        }
+
+        $local = !helper::is_api_mode();
+        $state = $local ? self::get_local_license() : self::get_api_state();
+        $group = $type . 's';
+        if ($local || $state['trialended']) {
+            $catalogue = $local ? $state : self::free_license();
+            $items = self::normalise_definitions($catalogue[$group] ?? []);
+            return $shortname === null ? $items : self::find_definition($shortname, $items);
+        }
+        if (!helper::is_license_active($state) || $state['apiurl'] === '' || $state['license'] === '') {
+            return [];
+        }
+
+        $url = rtrim($state['apiurl'], '/') . '/api/get_';
+        $payload = ['license' => $state['license']];
+        if ($shortname === null) {
+            $response = self::post_json($url . $group, $payload);
+            return self::normalise_definitions($response[$group] ?? $response);
+        }
+
+        $response = self::post_json($url . $type, $payload + [$type => $shortname]);
+        $definition = is_array($response[$type] ?? null) ? $response[$type] : $response;
+        return !empty($definition['shortname']) ? $definition : [];
+    }
+
+    /**
+     * Get the bundled Free catalogue.
      *
      * @return array
      */
-    protected static function get_local_reports(): array {
-        $license = self::get_local_license();
-
-        return self::normalise_definitions($license['reports'] ?? []);
+    public static function free_license(): array {
+        static $catalogue;
+        if ($catalogue === null) {
+            $data = self::verify_license(self::read_license_file('freecatalogue'), helper::API_MODE_LOCAL);
+            $catalogue = ($data['license'] ?? null) === '' ? $data : [];
+        }
+        return $catalogue;
     }
 
     /**
-     * Get full apps from local license JSON.
+     * Verify a signed license.
      *
+     * @param array $envelope
+     * @param string $source
      * @return array
      */
-    protected static function get_local_apps(): array {
-        $license = self::get_local_license();
+    private static function verify_license(array $envelope, string $source): array {
+        global $CFG;
 
-        return self::normalise_definitions($license['apps'] ?? []);
+        if (!function_exists('sodium_crypto_sign_verify_detached')) {
+            return ['error' => get_string('licensesodiumrequired', 'local_la')];
+        }
+        $invalid = ['error' => get_string('licensesignatureinvalid', 'local_la')];
+        $payload = $envelope['payload'] ?? null;
+        $signature = $envelope['signature'] ?? null;
+        if (!is_string($payload) || !is_string($signature)) {
+            return $invalid;
+        }
+        $bytes = base64_decode($payload, true);
+        $signature = base64_decode($signature, true);
+        if (
+            $bytes === false || $signature === false || strlen($signature) !== SODIUM_CRYPTO_SIGN_BYTES ||
+            !sodium_crypto_sign_verify_detached($signature, $bytes, base64_decode(self::$publickey, true))
+        ) {
+            return $invalid;
+        }
+
+        $data = json_decode($bytes, true);
+        if (
+            ($data['licenseformat'] ?? null) !== self::LICENSE_FORMAT || ($data['source'] ?? null) !== $source ||
+            !is_string($data['license'] ?? null) || $data['license'] !== trim($data['license']) ||
+            !is_string($data['site'] ?? null) || !is_string($data['status'] ?? null) ||
+            !is_string($data['plan'] ?? null) || trim($data['plan']) === '' || $data['status'] === ''
+        ) {
+            return $invalid;
+        }
+        $plans = $data['plans'] ?? null;
+        if (
+            !is_array($plans) || array_values($plans) !== $plans || end($plans) !== $data['plan'] ||
+            array_filter($plans, 'is_string') !== $plans
+        ) {
+            return $invalid;
+        }
+        if (
+            !array_key_exists('plan_time', $data) ||
+            ($data['plan_time'] !== null && self::parse_time($data['plan_time']) <= 0)
+        ) {
+            return $invalid;
+        }
+        if ($data['license'] === '') {
+            return $source === helper::API_MODE_LOCAL && $data['site'] === '' && $data['plan'] === 'free' &&
+                $data['status'] === 'active' && !isset($data['plan_time']) ? $data : $invalid;
+        }
+        if ($data['site'] !== rtrim($CFG->wwwroot, '/')) {
+            return ['error' => get_string('licenseboundelsewhere', 'local_la')];
+        }
+        if ($source === helper::API_MODE_AUTO) {
+            $key = trim((string) get_config('local_la', 'license'));
+            if ($key !== '' && $key !== $data['license']) {
+                return ['error' => get_string('licenseinvalidrequired', 'local_la')];
+            }
+        }
+        return $data;
     }
 
     /**
-     * Apply license payload from API or local JSON.
+     * Verify and apply a license.
      *
      * @param array $response
      * @return array
      */
     public static function apply_license_payload(array $response): array {
-        if (!empty($response['error']) || empty($response['license'])) {
-            return self::clear_license((string) ($response['error'] ?? get_string('licensecheckfailed', 'local_la')));
+        $source = helper::get_api_mode();
+        if (!is_string($response['error'] ?? null)) {
+            $response = self::verify_license($response, $source);
+        }
+        if (isset($response['error'])) {
+            return self::clear_license($response['error']);
         }
 
-        $plugin = is_array($response['plugin'] ?? null) ? $response['plugin'] : [];
-        set_config('license', (string) $response['license'], 'local_la');
-        set_config('licensestatus', (string) ($response['status'] ?? 'inactive'), 'local_la');
-        set_config('licenseplans', self::encode_plans($response['plans'] ?? []), 'local_la');
-        $plan = (string) ($response['plan'] ?? helper::DP);
-        set_config('licenseplan', helper::normalize_plan($plan), 'local_la');
-        set_config('licensetrialends', self::parse_time($response['trial_ends_at'] ?? null), 'local_la');
-        set_config('licenselastcheck', time(), 'local_la');
-        set_config('licenseplantime', self::parse_time($response['plan_time'] ?? null), 'local_la');
-        set_config('licensefeatures', self::encode_features($response['features'] ?? []), 'local_la');
-        set_config('aiprompt', (string) ($response['ai_promt'] ?? $response['ai_prompt'] ?? ''), 'local_la');
-        set_config('aireportsample', self::encode_ai_report_sample($response['ai_report'] ?? null), 'local_la');
-        set_config('licenseinfo', json_encode([
-            'planname' => $plan === 'free' ? get_string('plan_free', 'local_la') : (string) ($response['plan_name'] ?? ''),
+        $settings = [];
+        if ($source === helper::API_MODE_AUTO) {
+            $settings['license'] = $response['license'];
+        }
+        $plan = $response['plan'];
+        $status = $response['status'];
+        $trialends = self::parse_time($response['trial_ends_at'] ?? null);
+        if (helper::is_free_trial($plan, $status) && ($response['license'] === '' || $trialends)) {
+            $previous = (int) get_config('local_la', 'freetrialends');
+            $trialends = min(array_filter([$previous, $trialends, time() + 30 * DAYSECS]));
+            $settings['freetrialends'] = $trialends;
+        }
+        $settings['licenseinfo'] = json_encode([
+            'source' => $source,
+            'site' => $response['site'],
+            'license' => $response['license'],
+            'planname' => (string) ($response['plan_name'] ?? ''),
             'plandescription' => (string) ($response['plan_description'] ?? ''),
             'price' => (string) ($response['price'] ?? ''),
             'currency' => (string) ($response['currency'] ?? ''),
             'billingperiod' => (string) ($response['billing_period'] ?? ''),
-            'plugin' => $plugin,
+            'plugin' => is_array($response['plugin'] ?? null) ? $response['plugin'] : [],
             'nextbilldate' => self::parse_time($response['next_payment_at'] ?? null),
-        ]), 'local_la');
+        ]);
+        $license = self::cache_license($settings + [
+            'licensestatus' => $status,
+            'licenseplans' => json_encode($response['plans']),
+            'licenseplan' => $plan,
+            'licensetrialends' => $trialends,
+            'licenseplantime' => $plan === 'free' ? 0 : self::parse_time($response['plan_time']),
+            'licensefeatures' => self::encode_features($response['features'] ?? []),
+            'aiprompt' => $response['ai_promt'] ?? $response['ai_prompt'] ?? '',
+            'aireportsample' => self::encode_ai_report_sample($response['ai_report'] ?? null),
+        ]);
 
-        return array_merge(helper::get_license(), [
+        if (!helper::is_license_active($license)) {
+            $response = [];
+        } else if ($license['trialended']) {
+            $response = self::free_license();
+        }
+        return array_merge($license, [
             'reports' => is_array($response['reports'] ?? null) ? $response['reports'] : [],
             'apps' => is_array($response['apps'] ?? null) ? $response['apps'] : [],
         ]);
@@ -300,19 +358,35 @@ class api {
      * @param string $error
      * @return array
      */
-    protected static function clear_license(string $error): array {
-        set_config('licenseinfo', '', 'local_la');
-        set_config('licensestatus', '', 'local_la');
-        set_config('licenseplan', '', 'local_la');
-        set_config('licenseplans', '', 'local_la');
-        set_config('licensetrialends', 0, 'local_la');
-        set_config('licenselastcheck', time(), 'local_la');
-        set_config('licenseplantime', 0, 'local_la');
-        set_config('licensefeatures', '', 'local_la');
-        set_config('aiprompt', '', 'local_la');
-        set_config('aireportsample', '', 'local_la');
+    public static function clear_license(string $error = ''): array {
+        return self::cache_license([
+            'licenseinfo' => '',
+            'licensestatus' => '',
+            'licenseplans' => '',
+            'licenseplan' => '',
+            'licensetrialends' => 0,
+            'licenseplantime' => 0,
+            'licensefeatures' => '',
+            'aiprompt' => '',
+            'aireportsample' => '',
+        ]) + ['error' => $error];
+    }
 
-        return helper::get_license() + ['error' => $error];
+    /**
+     * Save changed license settings.
+     *
+     * @param array $settings
+     * @return array
+     */
+    private static function cache_license(array $settings): array {
+        $current = get_config('local_la');
+        $settings['licenselastcheck'] = time();
+        foreach ($settings as $name => $value) {
+            if (($current->$name ?? null) !== (string) $value) {
+                set_config($name, (string) $value, 'local_la');
+            }
+        }
+        return helper::get_license();
     }
 
     /**
@@ -335,36 +409,13 @@ class api {
     }
 
     /**
-     * Encode ordered plan keys for config storage.
-     *
-     * @param mixed $plans
-     * @return string
-     */
-    protected static function encode_plans($plans): string {
-        if (is_string($plans)) {
-            $plans = explode(',', $plans);
-        }
-
-        if (!is_array($plans)) {
-            return '';
-        }
-
-        $plans = array_values(array_filter(array_unique(array_map(function ($plan): string {
-            return strtolower(trim((string) $plan));
-        }, $plans))));
-        $json = json_encode($plans, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-
-        return $json === false ? '' : $json;
-    }
-
-    /**
      * Parse API timestamp.
      *
      * @param mixed $value
      * @return int
      */
     protected static function parse_time($value): int {
-        if (empty($value)) {
+        if (empty($value) || (!is_string($value) && !is_int($value))) {
             return 0;
         }
         if (is_numeric($value)) {
@@ -417,17 +468,6 @@ class api {
         }
 
         return $items;
-    }
-
-    /**
-     * Find one full report definition in a report list.
-     *
-     * @param string $shortname
-     * @param array $reports
-     * @return array
-     */
-    protected static function find_report_definition(string $shortname, array $reports): array {
-        return self::find_definition($shortname, $reports);
     }
 
     /**
@@ -486,7 +526,7 @@ class api {
     protected static function get_api_state(): array {
         $state = helper::get_license();
 
-        if (helper::is_api_mode() && $state['license'] === '') {
+        if ($state['license'] === '' || $state['status'] === 'inactive') {
             return self::check_license();
         }
 

@@ -40,7 +40,8 @@
     * license.planname - string: Text for license planname.
     * license.planstatusclass - string: Text for license planstatusclass.
     * license.planstatus - string: Text for license planstatus.
-    * license.plandescription - array|bool: Section data or visibility flag for license plandescription.
+    * license.planalertclass - string: Bootstrap alert class for the plan.
+    * license.plandescriptionhtml - string: Escaped plan description or trial reminder with a support link.
     * license.planrighttop - string: Text for license planrighttop.
     * license.planrightsuffix - array|bool: Section data or visibility flag for license planrightsuffix.
     * license.planrightbottom - array|bool: Section data or visibility flag for license planrightbottom.
@@ -99,7 +100,7 @@
                     {{#license.haslastcheck}}{{#userdate}}{{license.lastcheck}}, {{#str}}strftimedatetime, langconfig{{/str}}{{/userdate}}{{/license.haslastcheck}}
                     {{^license.haslastcheck}}{{#str}}notset, local_la{{/str}}{{/license.haslastcheck}}
                 </p>
-                <div class="alert alert-info d-flex justify-content-between align-items-start" role="alert">
+                <div class="alert {{license.planalertclass}} d-flex justify-content-between align-items-start" role="alert">
                     <div class="d-flex align-items-start">
                         <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" class="mt-1 me-3 flex-shrink-0" aria-hidden="true">
                             <use href="{{license.planiconurl}}#icon"></use>
@@ -107,13 +108,15 @@
                         <div>
                             <strong>{{license.planname}}</strong>
                             <span class="badge {{license.planstatusclass}} ms-2">{{license.planstatus}}</span>
-                            {{#license.plandescription}}<p class="mt-1 mb-0">{{license.plandescription}}</p>{{/license.plandescription}}
+                            {{#license.plandescriptionhtml}}<p class="mt-1 mb-0">{{{license.plandescriptionhtml}}}</p>{{/license.plandescriptionhtml}}
                         </div>
                     </div>
-                    <div class="text-end ms-3">
-                        <strong>{{license.planrighttop}} {{#license.planrightsuffix}} {{license.planrightsuffix}} {{/license.planrightsuffix}}</strong>
-                        {{#license.planrightbottom}}<br>{{license.planrightbottom}}{{/license.planrightbottom}}
-                    </div>
+                    {{#license.planrighttop}}
+                        <div class="text-end ms-3">
+                            <strong>{{license.planrighttop}}{{#license.planrightsuffix}} {{license.planrightsuffix}}{{/license.planrightsuffix}}</strong>
+                            {{#license.planrightbottom}}<br>{{license.planrightbottom}}{{/license.planrightbottom}}
+                        </div>
+                    {{/license.planrighttop}}
                 </div>
             {{/license.hasplan}}
 

@@ -28,6 +28,43 @@ class installer {
     protected const APP_WIDGET_TYPES = ['metric', 'duration', 'donut', 'totals'];
 
     /**
+     * Install the default license and Free catalogue.
+     */
+    public static function install_default_license(): void {
+        $contextid = \context_system::instance()->id;
+        $storage = get_file_storage();
+        $path = __DIR__ . '/../../assets/default-license.json';
+        $oldhash = 'c5c41dea70aa1cdd99dba6b56fbfbd3fe28bde24';
+        $catalogue = $storage->get_file($contextid, 'local_la', 'freecatalogue', 0, '/', basename($path));
+        if ($catalogue && $catalogue->get_contenthash() === $oldhash) {
+            $catalogue->delete();
+            $catalogue = false;
+        }
+        if (!$catalogue) {
+            $catalogue = $storage->create_file_from_pathname([
+                'contextid' => $contextid,
+                'component' => 'local_la',
+                'filearea' => 'freecatalogue',
+                'itemid' => 0,
+                'filepath' => '/',
+                'filename' => basename($path),
+            ], $path);
+        }
+
+        $files = $storage->get_area_files($contextid, 'local_la', 'licensefile', 0, 'id DESC', false);
+        $file = reset($files);
+        if (!$file) {
+            $file = $storage->create_file_from_storedfile(['filearea' => 'licensefile'], $catalogue);
+            set_config('licensefile', $file->get_filepath() . $file->get_filename(), 'local_la');
+        } else if ($file->get_contenthash() === $oldhash) {
+            $file->replace_file_with($catalogue);
+        }
+        if (!helper::is_api_mode()) {
+            api::get_local_license();
+        }
+    }
+
+    /**
      * Install one report from the active report source.
      *
      * @param string $shortname
@@ -101,12 +138,13 @@ class installer {
      * Require access to a definition plan.
      *
      * @param array $definition
+     * @param string $type
      * @return void
      */
-    protected static function require_definition_plan(array $definition): void {
+    protected static function require_definition_plan(array $definition, string $type): void {
         $plan = (string) $definition['plan'];
 
-        if (!helper::has_plan($plan)) {
+        if (!helper::has_plan($plan, $type, $definition['shortname'])) {
             throw new \moodle_exception('planrequired', 'local_la', '', helper::get_plan_label($plan));
         }
     }
@@ -175,7 +213,7 @@ class installer {
         global $DB;
 
         self::validate_definition($definition);
-        self::require_definition_plan($definition);
+        self::require_definition_plan($definition, 'report');
 
         $now = time();
         $version = (string) ($definition['version'] ?? '1.0.0');
@@ -198,7 +236,7 @@ class installer {
         global $DB;
 
         self::validate_definition($definition);
-        self::require_definition_plan($definition);
+        self::require_definition_plan($definition, 'report');
 
         $existing = $DB->get_record('local_la_report', [
             'shortname' => (string) $definition['shortname'],
@@ -226,7 +264,7 @@ class installer {
         global $DB;
 
         self::validate_app_definition($definition);
-        self::require_definition_plan($definition);
+        self::require_definition_plan($definition, 'app');
 
         $now = time();
         $version = (string) ($definition['version'] ?? '1.0.0');
@@ -268,7 +306,7 @@ class installer {
         global $DB;
 
         self::validate_app_definition($definition);
-        self::require_definition_plan($definition);
+        self::require_definition_plan($definition, 'app');
 
         $existing = $DB->get_record('local_la_app', [
             'shortname' => (string) $definition['shortname'],
@@ -423,6 +461,22 @@ class installer {
             $sql = $column['sql'] ?? [];
             $expression = (string) ($sql['column'] ?? '');
             $source = (string) ($sql['source'] ?? '');
+
+            $alias = trim((string) ($sql['alias'] ?? '')) ?: (string) $key;
+            if (!preg_match('/^[a-z][a-z0-9_]*$/iD', $alias) || !validator::validate_table((string) ($sql['table'] ?? ''))) {
+                throw new \moodle_exception('errorsqlvalidationfailed', 'local_la', '', $key);
+            }
+
+            $fragments = array_merge(
+                [$alias, report::get_column_expression((string) $key, $column), $sql['where'] ?? ''],
+                (array) ($sql['group'] ?? []),
+                (array) ($column['include'] ?? [])
+            );
+            foreach ($fragments as $fragment) {
+                if (!is_string($fragment) || !validator::passes('SELECT ' . $fragment)) {
+                    throw new \moodle_exception('errorsqlvalidationfailed', 'local_la', '', $key);
+                }
+            }
 
             if ($source === 'join' && preg_match('/\b(?:AVG|SUM|COUNT|MIN|MAX)\s*\(/i', $expression)) {
                 throw new \moodle_exception('errorinvalidreportaggregatecolumn', 'local_la', '', $key);

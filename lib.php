@@ -21,3 +21,12 @@
  * @copyright  2026 Lenarys, LLC
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+
+/**
+ * Refresh the local license after a settings change.
+ */
+function local_la_refresh_local_license(): void {
+    if (!\local_la\local\helper::is_api_mode()) {
+        \local_la\local\api::get_local_license();
+    }
+}

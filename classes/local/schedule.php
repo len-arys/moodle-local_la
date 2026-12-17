@@ -112,12 +112,12 @@ class schedule {
             throw new \moodle_exception('nopermissions', 'error');
         }
 
-        $report = $DB->get_record('local_la_report', ['id' => (int) $schedule->reportid], 'id, plan', IGNORE_MISSING);
+        $report = $DB->get_record('local_la_report', ['id' => (int) $schedule->reportid], 'id, plan, shortname', IGNORE_MISSING);
         if (!$report) {
             throw new \moodle_exception('invalidrecord', 'error');
         }
 
-        if (!helper::has_plan((string) $report->plan)) {
+        if (!helper::has_plan((string) $report->plan, 'report', $report->shortname)) {
             throw new \moodle_exception('planrequired', 'local_la', '', helper::get_plan_label((string) $report->plan));
         }
 
@@ -479,7 +479,7 @@ class schedule {
             throw new \moodle_exception('errorinvalidreportconfig', 'local_la');
         }
         if (
-            !helper::has_plan((string) $report->plan) ||
+            !helper::has_plan((string) $report->plan, 'report', $report->shortname) ||
                 !audience::has_access((int) $report->id, (int) $creator->id)
         ) {
             throw new \moodle_exception('nopermissions', 'error');

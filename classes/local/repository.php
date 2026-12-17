@@ -519,8 +519,8 @@ class repository {
             return;
         }
         if ($status) {
-            $app = $DB->get_record('local_la_app', ['id' => $appid], 'id, plan', IGNORE_MISSING);
-            if ($app && !helper::has_plan((string) $app->plan)) {
+            $app = $DB->get_record('local_la_app', ['id' => $appid], 'id, plan, shortname', IGNORE_MISSING);
+            if ($app && !helper::has_plan((string) $app->plan, 'app', $app->shortname)) {
                 throw new \moodle_exception('planrequired', 'local_la', '', helper::get_plan_label((string) $app->plan));
             }
         }
@@ -607,7 +607,7 @@ class repository {
         if (!$report) {
             throw new \moodle_exception('errorinvalidreportconfig', 'local_la');
         }
-        if (!helper::has_plan((string) $report->plan)) {
+        if (!helper::has_plan((string) $report->plan, 'report', $report->shortname)) {
             throw new \moodle_exception('planrequired', 'local_la', '', helper::get_plan_label((string) $report->plan));
         }
 
@@ -949,7 +949,10 @@ class repository {
         if (!$relation) {
             return;
         }
-        if ($status && ($report = self::get_report($reportid)) && !helper::has_plan((string) $report->plan)) {
+        if (
+            $status && ($report = self::get_report($reportid)) &&
+            !helper::has_plan((string) $report->plan, 'report', $report->shortname)
+        ) {
             throw new \moodle_exception('planrequired', 'local_la', '', helper::get_plan_label((string) $report->plan));
         }
 

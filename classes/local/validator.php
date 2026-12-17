@@ -24,6 +24,9 @@ namespace local_la\local;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class validator {
+    /** @var string[] Lesson report tables whose names contain "sso". */
+    public const LESSON_REPORT_TABLES = ['lesson', 'lesson_attempts', 'lesson_grades', 'lesson_timer'];
+
     /** @var string[] Sensitive SQL identifiers that should never be exposed by reports. */
     protected const SENSITIVE_IDENTIFIERS = [
         'password',
@@ -389,6 +392,10 @@ class validator {
      * @return bool
      */
     protected static function is_default_restricted_table(string $table): bool {
+        if (in_array($table, self::LESSON_REPORT_TABLES, true)) {
+            return false;
+        }
+
         $prefixes = [
             'adminpresets', 'ai', 'backup', 'cache', 'config', 'external', 'lock', 'mnet',
             'oauth2', 'portfolio', 'profiling', 'registration_hubs', 'repository', 'search',
